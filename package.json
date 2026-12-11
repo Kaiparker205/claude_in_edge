@@ -1,0 +1,19 @@
+{
+  "name": "claude-in-edge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP bridge that lets Claude Code drive Microsoft Edge through an MV3 extension.",
+  "main": "server/mcp-server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/mcp-server.js",
+    "token": "node server/mcp-server.js --print-token",
+    "icons": "node tools/make-icons.js",
+    "test": "node tools/selftest.js"
+  },
+  "dependencies": {},
+  "license": "MIT"
+}
