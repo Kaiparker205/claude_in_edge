@@ -22,6 +22,72 @@ const networkRing = new Map();
 
 const version = chrome.runtime.getManifest().version;
 
+// --- update notification ---------------------------------------------------
+const VERSION_URL = 'https://raw.githubusercontent.com/Kaipacker205/claude_in_edge/main/VERSION';
+const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000; // 6 hours
+const NOTIFICATION_ID = 'claude-edge-update';
+let lastUpdateCheck = 0;
+let remoteVersion = null;
+
+async function fetchRemoteVersion() {
+  try {
+    const res = await fetch(VERSION_URL, { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const text = (await res.text()).trim();
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+function parseVersion(v) {
+  return String(v || '').split('.').map((n) => Number(n) || 0);
+}
+
+function isNewer(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return true;
+    if (x < y) return false;
+  }
+  return false;
+}
+
+async function checkForUpdates(force = false) {
+  const now = Date.now();
+  if (!force && now - lastUpdateCheck < UPDATE_CHECK_MS) return;
+  lastUpdateCheck = now;
+
+  const latest = await fetchRemoteVersion();
+  if (!latest) return;
+
+  remoteVersion = latest;
+  const updateAvailable = isNewer(latest, version);
+
+  await chrome.storage.local.set({
+    updateAvailable,
+    latestVersion: latest,
+    currentVersion: version,
+    lastUpdateCheck: now,
+  });
+
+  if (updateAvailable) {
+    try {
+      await chrome.notifications.clear(NOTIFICATION_ID);
+      await chrome.notifications.create(NOTIFICATION_ID, {
+        type: 'basic',
+        iconUrl: 'icons/icon48.png',
+        title: 'Claude in Edge — update available',
+        message: 'Version ' + latest + ' is available (you have ' + version + '). Reload the extension to install.',
+        priority: 2,
+      });
+    } catch {}
+  }
+}
+
 function getConfig() {
   return chrome.storage.local.get(DEFAULTS);
 }
@@ -320,12 +386,18 @@ async function trustedKey(tabId, params) {
 const commands = {
   async status() {
     const cfg = await getConfig();
+    const { updateAvailable, latestVersion } = await chrome.storage.local.get({
+      updateAvailable: false,
+      latestVersion: null,
+    });
     const origins = await grantedOrigins();
     const groupId = await getGroupId();
     const tabs = await chrome.tabs.query({});
     return {
       extensionVersion: version,
       extensionId: chrome.runtime.id,
+      updateAvailable: Boolean(updateAvailable),
+      latestVersion: latestVersion || null,
       automationEnabled: cfg.enabled,
       bridgePort: cfg.port,
       grantedOrigins: origins,
@@ -750,6 +822,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     backoffMs = Math.min(backoffMs * 2, 30000);
     connect();
   }
+  checkForUpdates();
 });
 
 // ------------------------------------------------------ script registration --
@@ -834,6 +907,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'permissionsChanged':
       syncRegistrations().then(() => sendResponse({ ok: true }));
       return true;
+    case 'checkForUpdates':
+      checkForUpdates(true).then(() => sendResponse({ ok: true, version, remoteVersion }));
+      return true;
     default:
       return;
   }
@@ -847,13 +923,16 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 chrome.runtime.onInstalled.addListener(() => {
   syncRegistrations();
   connect();
+  checkForUpdates();
 });
 chrome.runtime.onStartup.addListener(() => {
   syncRegistrations();
   connect();
+  checkForUpdates();
 });
 
 // Cold start of the worker for any other reason.
 syncRegistrations();
 connect();
+checkForUpdates();
 setBadge();

@@ -64,6 +64,16 @@ async function refresh() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTab = tab || null;
 
+  // Update banner
+  const updateSection = $('updateSection');
+  const updateNote = $('updateNote');
+  if (state.updateAvailable) {
+    updateSection.hidden = false;
+    updateNote.textContent = 'Version ' + state.latestVersion + ' is available (you have ' + state.version + ').';
+  } else {
+    updateSection.hidden = true;
+  }
+
   const hint = $('siteHint');
   const allow = $('allowSite');
   if (!tab || !tab.url || RESTRICTED.test(tab.url)) {
@@ -120,6 +130,15 @@ $('allowAll').addEventListener('click', async () => {
   const granted = await chrome.permissions.request({ origins: ['<all_urls>'] });
   if (granted) await ask({ __claudeEdge: 'permissionsChanged' });
   refresh();
+});
+
+$('checkUpdate').addEventListener('click', async () => {
+  await ask({ __claudeEdge: 'checkForUpdates' });
+  refresh();
+});
+
+$('reloadExt').addEventListener('click', async () => {
+  await ask({ __claudeEdge: 'extension.reload' });
 });
 
 chrome.runtime.onMessage.addListener((msg) => {

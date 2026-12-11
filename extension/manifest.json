@@ -11,7 +11,13 @@
     "scripting",
     "storage",
     "alarms",
-    "debugger"
+    "debugger",
+    "notifications"
+  ],
+  "optional_host_permissions": [
+    "*://*/*",
+    "<all_urls>",
+    "https://raw.githubusercontent.com/*"
   ],
   "optional_host_permissions": [
     "*://*/*",
